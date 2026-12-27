@@ -160,6 +160,13 @@ jobs:
         Expand-Archive "build/portmaster-$env:VERSION-source.zip" .
         ./source/packaging/fork/test-installer.ps1 -Release release -Base $env:BASE -Version $env:VERSION
 
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      if: always()
+      with:
+        name: screenshots
+        path: screenshots/
+        retention-days: 7
+
   publish:
     name: Publish
     needs: [binaries, installer, test]

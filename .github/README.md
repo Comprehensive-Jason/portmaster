@@ -5,6 +5,7 @@
 The `fork` branch is the newest official release plus these commits:
 
 - **Clean up dead profiles:** *All Apps > Manage > Clean up dead profiles* deletes the profiles of uninstalled apps ([pull request](https://github.com/safing/portmaster/pull/2361)).
+- **Light background app:** the tray app loads the dashboard only while it is open, so it uses a few MB in the background instead of about 100. On Windows, the prompt window also appears again ([pull request](https://github.com/safing/portmaster/pull/2362)).
 - **No self-updates:** Portmaster's own updater is off for the software, because it would replace the fork with the official version. Filter lists and other intelligence data still update by themselves.
 - **Installer:** starts the service after an update, instead of leaving the firewall off until the next reboot.
 
@@ -36,7 +37,7 @@ Versions are the official version plus a build number: `2.2.9.1` is the first bu
 - after every push to `fork`
 - after every new official release (checked once a day): it puts the commits of the fork on top of the new version
 
-Before publishing, it runs the unit tests, then installs the official version on a fresh Windows machine and updates it to the new build with UniGetUI ([test](../packaging/fork/test-installer.ps1)). If something fails, nothing is published.
+Before publishing, it runs the unit tests, then installs the official version on a fresh Windows machine and updates it to the new build with UniGetUI ([test](../packaging/fork/test-installer.ps1)). It then checks that the dashboard and the prompt window work ([test](../packaging/fork/test-ui.ps1)). If something fails, nothing is published.
 
 If the commits conflict with a new official release, the workflow fails too. Then rebase the branch by hand:
 

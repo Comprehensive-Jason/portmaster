@@ -1,5 +1,5 @@
 # Tests a release before it is published: installs the official Portmaster, updates it to the fork
-# with the real UniGetUI, checks the result, and goes back to the official version.
+# with the real UniGetUI, checks the result and the app, and goes back to the official version.
 # Changes the computer it runs on, so only use it on a throwaway Windows machine, as administrator.
 param(
     [Parameter(Mandatory)][string]$Release,   # folder with the installer and index.json
@@ -42,7 +42,7 @@ Invoke-WebRequest "https://updates.safing.io/latest/windows_amd64/packages/Portm
 Invoke-WebRequest "https://github.com/Devolutions/UniGetUI/releases/download/v$uniGetUI/UniGetUI.x64.zip" -OutFile "$work\UniGetUI.zip"
 Expand-Archive "$work\UniGetUI.zip" "$work\UniGetUI" -Force
 New-Item -ItemType Directory -Force $data | Out-Null
-'{"core":{"expertiseLevel":"expert"}}' | Set-Content "$data\config.json"
+'{"core":{"expertiseLevel":"expert","apiKeys":["fork-test?read=admin&write=admin"]}}' | Set-Content "$data\config.json"
 InstallOfficial
 Write-Host "Service after a silent official install: $(ServiceStatus)"
 Start-Service PortmasterCore -ErrorAction SilentlyContinue
@@ -58,7 +58,7 @@ Check 'source uses the releases of the fork' ($json -match 'github\.com/Comprehe
 # The release is not published yet, so serve it from here.
 $json -replace 'https://github\.com/[^"]+', 'http://127.0.0.1:8123/' | Set-Content $catalog
 $server = Start-Process python -ArgumentList '-m', 'http.server', '8123', '--bind', '127.0.0.1', '--directory', "`"$((Resolve-Path $Release).Path)`"" -PassThru -WindowStyle Hidden
-$app = Start-Process "$work\UniGetUI\UniGetUI.exe" -ArgumentList '--headless' -PassThru -WindowStyle Hidden
+$uni = Start-Process "$work\UniGetUI\UniGetUI.exe" -ArgumentList '--headless' -PassThru -WindowStyle Hidden
 for ($i = 0; $i -lt 90; $i++) {
     if ((& "$work\UniGetUI\uniget.exe" status 2>&1 | Out-String) -match '"running": true') { break }
     Start-Sleep 1
@@ -84,6 +84,10 @@ Check 'installed version is known' ($installed -match [regex]::Escape("`"version
 $updates = UniGet 'package', 'updates', '--manager', 'installer'
 Check 'update is not offered again' ($updates -notmatch [regex]::Escape($id))
 
+Step 'Use the app'
+$screenshots = (New-Item -ItemType Directory -Force screenshots).FullName
+try { . "$PSScriptRoot\test-ui.ps1" -Screenshots $screenshots } catch { Check 'app test finishes' $false "$_ $($_.ScriptStackTrace)" }
+
 Step 'Check that the core does not look for official updates'
 Start-Sleep 30   # the official version looks 15 seconds after it started
 $log = Get-Content (LatestLog).FullName
@@ -95,6 +99,6 @@ InstallOfficial
 Check 'core is official' ((CoreVersion) -eq "Portmaster $Base") (CoreVersion)
 Check 'settings are still kept' ((Get-Content "$data\config.json" -Raw) -match '"expertiseLevel":\s*"expert"')
 
-$server, $app | Stop-Process -Force -ErrorAction SilentlyContinue
+$server, $uni | Stop-Process -Force -ErrorAction SilentlyContinue
 if ($failed) { throw "Failed: $($failed -join ', ')" }
 Write-Host "`nAll checks passed."
