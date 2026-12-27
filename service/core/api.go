@@ -128,7 +128,7 @@ func registerAPIEndpoints() error {
 		WriteMethod: "POST",
 		Write:       api.PermitUser,
 		ActionFunc: func(ar *api.Request) (string, error) {
-			module.instance.BinaryUpdates().TriggerUpdateCheck()
+			// Fork: only intelligence data, software updates would replace this build with the official one.
 			module.instance.IntelUpdates().TriggerUpdateCheck()
 			return "update check triggered", nil
 		},
@@ -142,7 +142,7 @@ func registerAPIEndpoints() error {
 		WriteMethod: "POST",
 		Write:       api.PermitUser,
 		ActionFunc: func(ar *api.Request) (string, error) {
-			module.instance.BinaryUpdates().TriggerApplyUpdates()
+			// Fork: only intelligence data, software updates would replace this build with the official one.
 			module.instance.IntelUpdates().TriggerApplyUpdates()
 			return "upgrade triggered", nil
 		},

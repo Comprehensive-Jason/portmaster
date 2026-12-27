@@ -78,7 +78,7 @@ func registerUpdateConfig() error {
 	err = config.Register(&config.Option{
 		Name:            "Automatic Software Updates",
 		Key:             enableSoftwareUpdatesKey,
-		Description:     "Automatically check for and download software updates. This does not include intelligence data updates.",
+		Description:     "Has no effect in this build of Portmaster, which is updated by installing a new release of the fork. Intelligence data updates are not affected.",
 		OptType:         config.OptTypeBool,
 		ExpertiseLevel:  config.ExpertiseLevelExpert,
 		ReleaseLevel:    config.ReleaseLevelStable,
@@ -129,6 +129,7 @@ func initUpdateConfig() {
 }
 
 func configureUpdates() {
-	module.instance.BinaryUpdates().Configure(enableSoftwareUpdates(), configure.GetBinaryUpdateURLs(releaseChannel()))
+	// Fork: never check for software updates, as they would replace this build with the official one.
+	module.instance.BinaryUpdates().Configure(false, configure.GetBinaryUpdateURLs(releaseChannel()))
 	module.instance.IntelUpdates().Configure(enableIntelUpdates(), configure.DefaultIntelIndexURLs)
 }

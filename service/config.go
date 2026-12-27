@@ -135,7 +135,7 @@ func MakeUpdateConfigs(svcCfg *ServiceConfig) (binaryUpdateConfig, intelUpdateCo
 			IndexURLs:         svcCfg.BinariesIndexURLs,  // May be changed by config during instance startup.
 			IndexFile:         "index.json",
 			Verify:            svcCfg.VerifyBinaryUpdates,
-			AutoCheck:         true, // May be changed by config during instance startup.
+			AutoCheck:         false, // Fork: software updates would replace this build with the official one.
 			AutoDownload:      false,
 			AutoApply:         false,
 			NeedsRestart:      true,
@@ -166,7 +166,7 @@ func MakeUpdateConfigs(svcCfg *ServiceConfig) (binaryUpdateConfig, intelUpdateCo
 			IndexURLs:         svcCfg.BinariesIndexURLs, // May be changed by config during instance startup.
 			IndexFile:         "index.json",
 			Verify:            svcCfg.VerifyBinaryUpdates,
-			AutoCheck:         true, // May be changed by config during instance startup.
+			AutoCheck:         false, // Fork: software updates would replace this build with the official one.
 			AutoDownload:      false,
 			AutoApply:         false,
 			NeedsRestart:      true,
