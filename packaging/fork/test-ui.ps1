@@ -55,6 +55,22 @@ function PressButton($title, $text) {
     } catch { $false }
 }
 
+function ButtonsFit($title) {
+    # The Allow and Block buttons must be inside the window, without scrolling sideways.
+    try {
+        $window = [Windows.Automation.AutomationElement]::FromHandle((Window $title))
+        $area = $window.Current.BoundingRectangle
+        foreach ($text in 'Allow', 'Block') {
+            $byName = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty, $text)
+            # With many prompts, some are further down. That is fine, so only look at the visible rows.
+            $boxes = @($window.FindAll([Windows.Automation.TreeScope]::Descendants, $byName) | ForEach-Object { $_.Current.BoundingRectangle } |
+                Where-Object { -not $_.IsEmpty -and $_.Top -lt $area.Bottom })
+            if (-not $boxes -or ($boxes | Where-Object { $_.Left -lt $area.Left -or $_.Right -gt $area.Right })) { return $false }
+        }
+        $true
+    } catch { $false }
+}
+
 # Portmaster's database API
 $socket = [Net.WebSockets.ClientWebSocket]::new()
 $socket.Options.SetRequestHeader('Authorization', 'Bearer fork-test')
@@ -78,8 +94,7 @@ function ProbeProfile {
     $found
 }
 function Probe($url) {
-    # Windows has curl. A copy gets its own app profile, so nothing else on this machine is asked about.
-    Start-Process "$env:TEMP\fork-probe.exe" -PassThru -WindowStyle Hidden -RedirectStandardOutput "$env:TEMP\fork-probe.txt" `
+    Start-Process $probePath -PassThru -WindowStyle Hidden -RedirectStandardOutput "$env:TEMP\fork-probe.txt" `
         -ArgumentList '-s', '-m', '20', '--retry', '3', '--retry-delay', '2', '--retry-all-errors', '-o', 'NUL', '-w', '"%{errormsg} %{http_code}"', $url
 }
 function ProbeResult($process) { if (-not $process.WaitForExit(90000)) { $process.Kill() }; "$(Get-Content "$env:TEMP\fork-probe.txt" -Tail 1)" }
@@ -101,7 +116,11 @@ Screenshot 'dashboard'
 [AppWindow]::Close((Window 'Portmaster'))
 Check 'dashboard is unloaded when closed' (Wait-Until 30 { -not (IsOpen 'Portmaster') -and (WebViews) -eq 0 })
 
-Copy-Item "$env:SystemRoot\System32\curl.exe" "$env:TEMP\fork-probe.exe" -Force
+# Windows has curl. A copy gets its own app profile, so nothing else on this machine is asked about.
+# Its path is long, because the prompt window has to fit those too.
+$probePath = "$env:TEMP\A program with a long name\resources\app\a-folder-name-without-any-spaces-in-it\bin\fork-probe.exe"
+$null = New-Item -ItemType Directory -Force (Split-Path $probePath)
+Copy-Item "$env:SystemRoot\System32\curl.exe" $probePath -Force
 $code = ProbeResult (Probe 'https://github.com')
 Check 'test program connects' ($code -match '200$') $code
 $probe = $null
@@ -118,6 +137,7 @@ foreach ($case in @(@{ Button = 'Allow'; Url = 'https://www.debian.org'; Rule = 
     $process = Probe $case.Url
     Check "prompt window opens ($name)" (Wait-Until 60 { IsOpen 'Portmaster Prompt' }) "$([math]::Round(((Get-Date) - $start).TotalSeconds, 1)) s"
     Start-Sleep 1
+    Check "buttons are inside the prompt window ($name)" (Wait-Until 5 { ButtonsFit 'Portmaster Prompt' })
     Screenshot "prompt-$name"
     # One connection can ask more than once: for the address, and for the domain.
     $answers = 0

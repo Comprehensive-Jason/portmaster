@@ -6,6 +6,7 @@ The `fork` branch is the newest official release plus these commits:
 
 - **Clean up dead profiles:** *All Apps > Manage > Clean up dead profiles* deletes the profiles of uninstalled apps ([pull request](https://github.com/safing/portmaster/pull/2361)).
 - **Light background app:** the tray app loads the dashboard only while it is open, so it uses a few MB in the background instead of about 100. On Windows, the prompt window also appears again ([pull request](https://github.com/safing/portmaster/pull/2362)).
+- **Prompt window layout:** long program paths wrap, instead of pushing the Allow and Block buttons out of the window.
 - **No self-updates:** Portmaster's own updater is off for the software, because it would replace the fork with the official version. Filter lists and other intelligence data still update by themselves.
 - **Installer:** starts the service after an update, instead of leaving the firewall off until the next reboot.
 
