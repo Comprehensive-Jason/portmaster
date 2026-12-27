@@ -1,7 +1,8 @@
 name: Fork release
 
 # Builds the Windows installer of the fork branch and publishes it as a GitHub release, which
-# UniGetUI reads as a package feed. Once a day, it also checks for a new official release and
+# UniGetUI reads as a package feed. Nothing is published unless the installer passes a test that
+# updates the official version to it. Once a day, it also checks for a new official release and
 # publishes a build of the fork on top of it.
 
 on:
@@ -94,18 +95,14 @@ jobs:
         if-no-files-found: error
         retention-days: 7
 
-  release:
-    name: Installer and release
+  installer:
+    name: Installer
     needs: binaries
     if: needs.binaries.outputs.build == 'true'
     runs-on: windows-latest
-    permissions:
-      contents: write
     env:
       BASE: ${{ needs.binaries.outputs.base }}
       VERSION: ${{ needs.binaries.outputs.version }}
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
     defaults:
       run:
         shell: pwsh
@@ -129,9 +126,8 @@ jobs:
       working-directory: source
       run: powershell -NoProfile -File ./packaging/windows/generate_windows_installers.ps1 -version $env:BASE
 
-    - name: Publish
+    - name: Collect the release files
       run: |
-        $PSNativeCommandUseErrorActionPreference = $true
         $installer = "Portmaster_$($env:VERSION)_x64-setup.exe"
         New-Item -ItemType Directory release | Out-Null
         Copy-Item "source/dist/windows_amd64/Portmaster_$($env:BASE)_x64-setup.exe" "release/$installer"
@@ -139,4 +135,43 @@ jobs:
         Copy-Item "portmaster-$env:VERSION-source.zip" release/
         ./source/packaging/fork/write-feed.ps1 -Folder release -Installer $installer -Version $env:VERSION
         Get-Content release/index.json
-        gh release create "fork-$env:VERSION" --target $env:GITHUB_SHA --title "Portmaster $env:VERSION (fork)" --notes-file notes.md --latest (Get-ChildItem release).FullName
+
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      with:
+        name: release
+        path: release/
+        if-no-files-found: error
+        retention-days: 7
+
+  test:
+    name: Test the installer
+    needs: [binaries, installer]
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+
+    - name: Update from the official version with UniGetUI
+      shell: pwsh
+      env:
+        BASE: ${{ needs.binaries.outputs.base }}
+        VERSION: ${{ needs.binaries.outputs.version }}
+      run: |
+        Expand-Archive "build/portmaster-$env:VERSION-source.zip" .
+        ./source/packaging/fork/test-installer.ps1 -Release release -Base $env:BASE -Version $env:VERSION
+
+  publish:
+    name: Publish
+    needs: [binaries, installer, test]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+
+    - name: Create the release
+      env:
+        VERSION: ${{ needs.binaries.outputs.version }}
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+      run: gh release create "fork-$VERSION" --target "$GITHUB_SHA" --title "Portmaster $VERSION (fork)" --notes-file build/notes.md --latest release/*

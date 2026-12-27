@@ -34,9 +34,11 @@ Versions are the official version plus a build number: `2.2.9.1` is the first bu
 [A workflow](workflows/fork-release.yml) publishes a new build:
 
 - after every push to `fork`
-- after every new official release (checked once a day): it puts the commits of the fork on top of the new version, runs the tests, and builds the installer
+- after every new official release (checked once a day): it puts the commits of the fork on top of the new version
 
-If the commits conflict with a new official release, the workflow fails and nothing is published. Then rebase the branch by hand:
+Before publishing, it runs the unit tests, then installs the official version on a fresh Windows machine and updates it to the new build with UniGetUI ([test](../packaging/fork/test-installer.ps1)). If something fails, nothing is published.
+
+If the commits conflict with a new official release, the workflow fails too. Then rebase the branch by hand:
 
 ```sh
 git fetch https://github.com/safing/portmaster 'refs/tags/v*:refs/tags/v*'
