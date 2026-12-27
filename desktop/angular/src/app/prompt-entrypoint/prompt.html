@@ -33,7 +33,7 @@
                       {{ prompt.EventData?.Entity?.Domain || 'N/A' }}
                     </span>
                   </td>
-                  <td rowspan="2">
+                  <td rowspan="2" class="align-top">
                     <div class="flex flex-row gap-2 items-center justify-end">
                       <button *ngFor="let action of prompt.AvailableActions"
                         (click)="selectAction(prompt, action.ID)">{{action.Text}}</button>
