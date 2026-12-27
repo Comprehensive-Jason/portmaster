@@ -6,6 +6,12 @@ var oldInstallationDir
 var dataDir
 
 !macro NSIS_HOOK_PREINSTALL
+  ; Fork: a silent install over an existing one is an update, so do not bring back deleted shortcuts.
+  ${If} ${Silent}
+  ${AndIf} ${FileExists} "$INSTDIR\portmaster.exe"
+    StrCpy $UpdateMode 1
+  ${EndIf}
+
   ; Try to stop the service if it's running
   SimpleSC::ServiceIsStopped "PortmasterCore"
   Pop $0
@@ -27,6 +33,10 @@ var dataDir
 
     ${EndIf}
   ${EndIf}
+
+  ; Fork: the official self-updater leaves an index of its own files here. The core would compare
+  ; the files of this build against it and report a corrupt installation.
+  Delete "$INSTDIR\index.json"
 
   File "..\..\..\..\binary\portmaster-core.exe"
   File "..\..\..\..\binary\portmaster-kext.sys"
@@ -136,6 +146,14 @@ var dataDir
   DeleteRegKey HKLM "SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Portmaster"
 
   Finish:
+
+  ; Fork: start the service, so that an update does not leave the firewall off until the next reboot.
+  DetailPrint "Starting service"
+  SimpleSC::StartService "PortmasterCore" "" 30
+  Pop $0
+  ${If} $0 != 0
+    DetailPrint "PortmasterCore service is not running yet. Error: $0"
+  ${EndIf}
 
 !macroend
 
