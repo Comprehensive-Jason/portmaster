@@ -1,0 +1,142 @@
+name: Fork release
+
+# Builds the Windows installer of the fork branch and publishes it as a GitHub release, which
+# UniGetUI reads as a package feed. Once a day, it also checks for a new official release and
+# publishes a build of the fork on top of it.
+
+on:
+  push:
+    branches:
+      - fork
+  schedule:
+    - cron: "23 13 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: fork-release
+
+permissions:
+  contents: read
+
+jobs:
+  binaries:
+    name: Binaries
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write # to keep the schedule enabled
+    outputs:
+      build: ${{ steps.prepare.outputs.build }}
+      base: ${{ steps.prepare.outputs.base }}
+      version: ${{ steps.prepare.outputs.version }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+    - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      with:
+        fetch-depth: 0
+        persist-credentials: false
+
+    # GitHub turns off schedules after 60 days without commits. Enabling the workflow resets that.
+    - name: Keep the schedule enabled
+      if: github.event_name == 'schedule'
+      run: gh workflow enable fork-release.yml
+
+    - name: Pick the version and rebase
+      id: prepare
+      run: |
+        git config user.name "github-actions[bot]"
+        git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+        ./packaging/fork/prepare.sh
+
+    - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+      if: steps.prepare.outputs.build == 'true'
+      with:
+        go-version: '^1.26'
+
+    - name: Test
+      if: steps.prepare.outputs.build == 'true'
+      run: go test -short ./service/core/... ./service/firewall/... ./service/network/... ./service/process/... ./service/profile/... ./service/updates/...
+
+    - uses: earthly/actions-setup@43211c7a0eae5344d6d79fb4aaf209c8f8866203 # v1
+      if: steps.prepare.outputs.build == 'true'
+      with:
+        version: v0.8.0
+
+    - name: Build
+      if: steps.prepare.outputs.build == 'true'
+      env:
+        VERSION: ${{ steps.prepare.outputs.version }}
+      run: earthly --build-arg custom_version="$VERSION" +release-prep
+
+    # The installer job and the release use exactly this source, which may have been rebased above.
+    - name: Pack source and release notes
+      if: steps.prepare.outputs.build == 'true'
+      env:
+        BASE: ${{ steps.prepare.outputs.base }}
+        VERSION: ${{ steps.prepare.outputs.version }}
+      run: |
+        mkdir out
+        git archive --format=zip --prefix=source/ -o "out/portmaster-$VERSION-source.zip" HEAD
+        {
+          echo "Portmaster $BASE with these changes:"
+          echo
+          git log --reverse --format='- %s' "v$BASE..HEAD"
+        } > out/notes.md
+        mv dist out/dist
+
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      if: steps.prepare.outputs.build == 'true'
+      with:
+        name: build
+        path: out/
+        if-no-files-found: error
+        retention-days: 7
+
+  release:
+    name: Installer and release
+    needs: binaries
+    if: needs.binaries.outputs.build == 'true'
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    env:
+      BASE: ${{ needs.binaries.outputs.base }}
+      VERSION: ${{ needs.binaries.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      with:
+        name: build
+
+    - name: Unpack
+      run: |
+        Expand-Archive "portmaster-$env:VERSION-source.zip" .
+        Move-Item dist source/dist
+
+    - name: Check the version of the core
+      run: |
+        $version = (& source/dist/binary/windows_amd64/portmaster-core.exe version | Out-String)
+        $version
+        if (-not $version.StartsWith("Portmaster $env:VERSION")) { throw "The core is not version $env:VERSION" }
+
+    - name: Build the installer
+      working-directory: source
+      run: powershell -NoProfile -File ./packaging/windows/generate_windows_installers.ps1 -version $env:BASE
+
+    - name: Publish
+      run: |
+        $PSNativeCommandUseErrorActionPreference = $true
+        $installer = "Portmaster_$($env:VERSION)_x64-setup.exe"
+        New-Item -ItemType Directory release | Out-Null
+        Copy-Item "source/dist/windows_amd64/Portmaster_$($env:BASE)_x64-setup.exe" "release/$installer"
+        Copy-Item source/assets/data/icons/pm_dark_512.png release/portmaster.png
+        Copy-Item "portmaster-$env:VERSION-source.zip" release/
+        ./source/packaging/fork/write-feed.ps1 -Folder release -Installer $installer -Version $env:VERSION
+        Get-Content release/index.json
+        gh release create "fork-$env:VERSION" --target $env:GITHUB_SHA --title "Portmaster $env:VERSION (fork)" --notes-file notes.md --latest (Get-ChildItem release).FullName
